@@ -37,10 +37,78 @@ EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
 # Web検索・URL取得を伴う回答は5分を超えることがあるため10分
 DEFAULT_TIMEOUT_SEC = llm.LONG_TIMEOUT_SEC
 
-# ホーム配下Readの禁止（プロンプトインジェクション対策の常設deny）。
+# 読める場所の歯止め（プロンプトインジェクション対策の常設deny）。
 # 主防御は --permission-mode default（cwd外Readを自動拒否）で、これは
-# モード指定が万一効かない場合の保険（deny は常に優先される）。
-DENY_RULES = ["Read(~/**)"]
+# モード指定が万一効かない場合の保険（**deny は allow より常に強い**）。
+#
+# Read を全ターンで渡すようにしたので、代わりに読める範囲を閉じた。読ませたい
+# のは運用者が設定した共有ボリューム（file_index.volumes）と、添付・裏の作業用の
+# 一時ディレクトリだけ。存在しないOSのパスを並べても害は無いので、
+# macOS/Linux/Windows の置き場をまとめて閉じる。
+BASE_DENY_RULES = [
+    # 秘密の置き場。config.json（BOTトークン）・鍵・.env は全部ホームの下
+    "Read(~/**)",
+    "Read(/Users/**)", "Read(/home/**)", "Read(/root/**)",
+    "Read(C:/Users/**)",
+    # ホーム外に配置した場合でも秘密は読ませない（置き場に依らない歯止め）
+    "Read(**/config.json)", "Read(**/.env)", "Read(**/.env.*)",
+    "Read(**/.ssh/**)", "Read(**/*.pem)", "Read(**/*.key)",
+    # OS とよその設定
+    "Read(/etc/**)", "Read(/private/etc/**)",
+    "Read(/System/**)", "Read(/Library/**)",
+    "Read(/proc/**)", "Read(/sys/**)", "Read(/boot/**)",
+    "Read(C:/Windows/**)", "Read(C:/ProgramData/**)",
+    # 開いても意味が無く、転送で詰まるもの（数GBの動画や元データがある）。
+    # 場所は find_file で答えられるので、中身を開く必要はない
+    "Read(**/*.mp4)", "Read(**/*.mov)", "Read(**/*.avi)",
+    "Read(**/*.psd)", "Read(**/*.ai)", "Read(**/*.wav)",
+    "Read(**/*.zip)", "Read(**/*.dmg)", "Read(**/*.iso)",
+]
+
+
+def _volume_denies(volume):
+    """1ボリュームぶんの追加 deny（索引から外したフォルダは読む側でも閉じる）。
+
+    設定は人が書くので壊れていることがある。例外は上げず、読めた分だけ返す。
+    """
+    if not isinstance(volume, dict):
+        return []
+    path = volume.get("path")
+    if not isinstance(path, str) or not path.strip():
+        return []
+    root = path.strip().replace("\\", "/").rstrip("/")
+    exclude = volume.get("exclude")
+    if not isinstance(exclude, (list, tuple)):
+        return []
+    rules = []
+    for name in exclude:
+        if not isinstance(name, str) or not name.strip():
+            continue
+        folder = name.strip().strip("/")
+        # 直下と、入れ子の両方（exclude はトップ階層の名前だが、同名の
+        # フォルダが下の階層にあっても同じ扱いにする）
+        rules.append(f"Read({root}/{folder}/**)")
+        rules.append(f"Read({root}/**/{folder}/**)")
+    return rules
+
+
+def deny_rules(volumes=()):
+    """deny の一覧（純粋関数）。BASE_DENY_RULES ＋ ボリュームごとの除外。
+
+    volumes: file_index.volumes の形（{name, path, url_prefix, exclude} の列）。
+        壊れていても例外は上げず、既定の歯止めだけを返す。
+    """
+    rules = list(BASE_DENY_RULES)
+    if isinstance(volumes, (list, tuple)):
+        for volume in volumes:
+            for rule in _volume_denies(volume):
+                if rule not in rules:
+                    rules.append(rule)
+    return rules
+
+
+#: ボリューム設定なしの既定（従来の呼び出し側はこのまま使える）
+DENY_RULES = deny_rules()
 
 # 固定費対策: user/project の設定ファイルを読まない。
 #   - 利用者の CLAUDE.md（対話用ルール）やプラグイン/スキル一覧がシステム
@@ -58,12 +126,13 @@ RECORDER = None
 CURRENT_AGENT = contextvars.ContextVar("invoke_claude_agent", default=None)
 
 
-def _guard_settings(allow):
+def _guard_settings(allow, deny=None):
     """--settings に渡す権限設定。allow は事前承認するツール
-    （例: WebSearch/WebFetch はheadlessのdefaultモードでは既定拒否のため、
+    （例: WebSearch はheadlessのdefaultモードでは既定拒否のため、
     明示allowしないと実行できない）。deny は常に優先される。"""
     return json.dumps({"permissions": {
-        "allow": list(allow), "deny": DENY_RULES}})
+        "allow": list(allow),
+        "deny": list(deny) if deny is not None else DENY_RULES}})
 
 
 class InvokeResult:
@@ -176,14 +245,15 @@ def extract_meta(events):
 
 def build_argv(claude_bin, *, model, system=None, allowed_tools=(),
                allow=(), mcp_config=None, resume=None, max_budget_usd=None,
-               effort=DEFAULT_EFFORT):
+               effort=DEFAULT_EFFORT, deny=None):
     """claude CLI の引数列を組み立てる（純粋関数・テスト対象）。
     resume: 継続する会話セッションid（cwdスコープ＝同じcwdでの起動が必要）。
     mcp_config: MCPサーバ設定（JSON文字列 or パス）。指定時は --strict-mcp-config を
         付けてユーザー設定のMCPを混ぜない。組込ツールが空でも settings の allow
         （mcp__サーバ__ツール）を出さないと MCP ツールが全部 denied になる。
     max_budget_usd: 1起動の上限額（ツールループの安全弁）。
-    effort: 思考の深さ（low/medium/high/xhigh/max）。空なら付けない（CLIの既定）。"""
+    effort: 思考の深さ（low/medium/high/xhigh/max）。空なら付けない（CLIの既定）。
+    deny: 読める場所の歯止め（None なら DENY_RULES）。deny は allow より強い。"""
     argv = [claude_bin, "-p", "--model", model,
             "--output-format", "stream-json", "--verbose",
             "--setting-sources", SETTING_SOURCES]
@@ -198,7 +268,7 @@ def build_argv(claude_bin, *, model, system=None, allowed_tools=(),
     argv += ["--tools", ",".join(allowed_tools) if allowed_tools else ""]
     if allowed_tools or mcp_config:
         argv += ["--permission-mode", "default",  # cwd外Readを自動拒否
-                 "--settings", _guard_settings(allow)]
+                 "--settings", _guard_settings(allow, deny)]
     if mcp_config:
         argv += ["--mcp-config", mcp_config, "--strict-mcp-config"]
     if max_budget_usd:
@@ -324,6 +394,18 @@ def configured_effort(cfg=None):
     return raw if raw in EFFORT_LEVELS else DEFAULT_EFFORT
 
 
+def configured_deny_rules(cfg=None):
+    """設定 file_index.volumes を見た deny の一覧。
+
+    索引から外したフォルダ（個人用など）を、読む側でも閉じるために使う。
+    設定が無い・壊れている場合は既定の歯止めだけを返す（起動は止めない）。
+    """
+    config = cfg if cfg is not None else _config()
+    section = config.get("file_index") if isinstance(config, dict) else None
+    volumes = section.get("volumes") if isinstance(section, dict) else None
+    return deny_rules(volumes or ())
+
+
 def _record(base, meta=None, *, ok, error=None, started):
     """1起動1回の計測記録。RECORDER 未設定なら何もしない。失敗は本流に影響させない。"""
     if RECORDER is None:
@@ -351,10 +433,11 @@ def invoke(prompt, *, model=DEFAULT_MODEL, system=None, allowed_tools=(),
     prompt: 本文（ARG_MAX/クォート回避のため stdin 経由で渡す）
     system: ペルソナ＋方針（--append-system-prompt）
     allowed_tools: 有効化するツール名タプル（例: ("Read","WebSearch")）。
-        指定時は cwd 閉じ込め＋ホーム配下 Read 禁止のガードを併せて渡す。
+        指定時は cwd 閉じ込め＋読める場所の deny ガードを併せて渡す
+        （configured_deny_rules: 秘密・OS設定・巨大バイナリ・除外フォルダ）。
         未指定なら --tools "" で全ツール無効（テキスト生成のみ）。
     allow: headlessのdefaultモードで既定拒否されるツールの事前承認リスト
-        （例: ("WebSearch","WebFetch")）。Readはcwd内なら自動許可される。
+        （例: ("Read","WebSearch")）。Readはcwd内なら自動許可される。
     mcp_config: MCPサーバ設定（JSON文字列 or パス）。ツールループで使用。
         指定時は --strict-mcp-config が付き、渡したサーバだけが見える
     purpose: 計測用の用途ラベル（answer / keywords / screen / decide / summary …）
@@ -372,7 +455,8 @@ def invoke(prompt, *, model=DEFAULT_MODEL, system=None, allowed_tools=(),
                       allowed_tools=allowed_tools, allow=allow,
                       mcp_config=mcp_config, resume=resume,
                       max_budget_usd=max_budget_usd,
-                      effort=configured_effort() if effort is None else effort)
+                      effort=configured_effort() if effort is None else effort,
+                      deny=configured_deny_rules())
     base = {"purpose": purpose, "model": model}
     started = time.monotonic()
     try:

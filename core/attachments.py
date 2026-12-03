@@ -17,7 +17,8 @@ from typing import NamedTuple
 
 MAX_FILE_BYTES = 20 * 1024 * 1024  # 1ファイル上限
 MAX_FILES = 5                      # 1依頼あたりの読み込み上限
-TIMEOUT_SEC = 600                  # 添付あり回答のclaudeタイムアウト
+TIMEOUT_SEC = 900                  # 添付・ファイル読みありの回答のタイムアウト
+                                   # （ネットワーク越しのボリュームは転送が遅い）
 
 # 無言添付（テキストなしのメンション/リプライ投稿）時に使う質問文
 DEFAULT_QUESTION = "添付されたファイルの内容を確認して、要点を教えてください。"

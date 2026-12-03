@@ -216,7 +216,8 @@ class LaunchTest(unittest.TestCase):
     def test_normalize(self):
         self.assertEqual(launch.normalize(None),
                          {"enabled": False, "shadow": True,
-                          "max_budget_usd": 0.5, "inject_search_hits": 24,
+                          "max_budget_usd": launch.DEFAULTS["max_budget_usd"],
+                          "inject_search_hits": 24,
                           "inject_facts": True, "prompt_style": "v3"})
         self.assertEqual(launch.normalize(True)["enabled"], False)  # 事故形
         n = launch.normalize({"enabled": True, "shadow": False,
@@ -226,7 +227,8 @@ class LaunchTest(unittest.TestCase):
                           n["prompt_style"], n["inject_search_hits"]),
                          (True, False, 1.25, "v4", 24))
         self.assertEqual(launch.normalize({"max_budget_usd": "x"})
-                         ["max_budget_usd"], 0.5)
+                         ["max_budget_usd"],
+                         launch.DEFAULTS["max_budget_usd"])
         self.assertEqual(launch.normalize({"prompt_style": "v9"})
                          ["prompt_style"], "v3")
 

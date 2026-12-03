@@ -6,6 +6,7 @@ import asyncio
 import unittest
 from unittest import mock
 
+from core import attachments
 from platforms.discord import agent_loops
 
 
@@ -40,6 +41,12 @@ class RunCycleTest(unittest.TestCase):
         self.assertEqual(order, ["fast"])
         self.assertEqual(logged[0]["action"], "cycle_timeout")
         self.assertEqual(logged[0]["detail"], "slow")
+
+    def test_cycle_timeout_is_longer_than_one_answer(self):
+        """回答1回の上限より長いこと。同じ値だと、回答の時間切れより先に
+        サイクルが切られ、打ち切りの理由が分からなくなる。"""
+        self.assertGreater(agent_loops.CYCLE_TIMEOUT_SEC,
+                           attachments.TIMEOUT_SEC)
 
     def test_exception_is_swallowed(self):
         client = _Client()

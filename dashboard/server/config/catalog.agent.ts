@@ -201,9 +201,9 @@ const BASICS: Setting[] = [
       {
         path: "tool_loop.max_budget_usd",
         label: "1回答の上限額",
-        desc: "ツールを何度も呼んで止まらなくなるのを防ぐ上限（ドル）。超えたらその回答は打ち切られます。例: 0.5",
+        desc: "ツールを何度も呼んで止まらなくなるのを防ぐ上限（ドル）。超えたらその回答は打ち切られます。ファイルを読んだり調べ直したりする分、何度か往復します。例: 1.5",
         kind: "string",
-        default: "0.5",
+        default: "1.5",
       },
       {
         path: "tool_loop.inject_search_hits",

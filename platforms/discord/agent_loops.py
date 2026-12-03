@@ -15,6 +15,7 @@ from datetime import timedelta
 import discord
 
 from core import action_items
+from core import attachments
 from core import attention
 from core import briefing
 from core import comeback
@@ -94,8 +95,10 @@ def _integration_cycle(client, integration, fn):
     return run
 
 
-# 観察ループの遅延隔離: 1サイクルが claude の待ちで固まっても後続を巻き込まない
-CYCLE_TIMEOUT_SEC = 900   # 1サイクルの壁時計上限（claude 600s ＋ 余裕）
+# 観察ループの遅延隔離: 1サイクルが claude の待ちで固まっても後続を巻き込まない。
+# 回答1回の上限（attachments.TIMEOUT_SEC）より必ず長くしておく。同じ値だと
+# 回答の時間切れより先にサイクルが切られ、打ち切りの理由が分からなくなる
+CYCLE_TIMEOUT_SEC = attachments.TIMEOUT_SEC + 300   # 1サイクルの壁時計上限
 SLOW_CYCLE_SEC = 60       # これを超えたら所要をログに出す
 
 

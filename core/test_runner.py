@@ -102,8 +102,9 @@ class RunnerAnswerBranchTest(unittest.TestCase):
         call = self.calls[-1]
         self.assertIn("アシスタント", call["system"])   # ペルソナ/方針はsystem側
         self.assertNotIn("【関連メッセージ】", call["prompt"])
-        # 添付なしでも Web検索/取得は常時利用可（Readは付かない）
-        self.assertEqual(call["allowed_tools"], runner_answer.WEB_TOOLS)
+        # 添付が無くても Read と Web検索は渡る（WebFetch は渡さない）
+        self.assertEqual(call["allowed_tools"],
+                         ("Read",) + runner_answer.WEB_TOOLS_NO_FETCH)
         self.assertNotIn("cwd", call)
 
     def test_hits_answer_route(self):
@@ -138,16 +139,20 @@ class RunnerAnswerBranchTest(unittest.TestCase):
         self.assertIn(runner_answer.ATTACH_DEFAULT_QUESTION, call["prompt"])
         self.assertIn("【添付ファイル】note.txt", call["prompt"])
 
-    def test_web_tools_always_available(self):
-        # 添付なしの通常回答でも Web検索/取得は常時利用可（事前承認つき）
+    def test_read_and_web_search_always_available(self):
+        # 添付なしの通常回答でも Read と Web検索は常時利用可（事前承認つき）。
+        # 「無い機能はすぐ断る」のをやめるため、試す道具を毎ターン渡す
         with patch.object(search, "extract_keywords", return_value=["kw"]), \
                 patch.object(search, "search_messages", return_value=[]):
             runner_answer.answer_question(_TMP_DB, "1", "最新ニュース教えて")
         call = self.calls[-1]
-        self.assertEqual(call["allowed_tools"], runner_answer.WEB_TOOLS)
-        self.assertEqual(call["allow"], runner_answer.WEB_TOOLS)
+        expected = ("Read",) + runner_answer.WEB_TOOLS_NO_FETCH
+        self.assertEqual(call["allowed_tools"], expected)
+        self.assertEqual(call["allow"], expected)
+        self.assertNotIn("WebFetch", call["allowed_tools"])
         self.assertNotIn("cwd", call)  # 添付なしなのでcwd閉じ込めなし
-        self.assertIn("Web検索", call["system"])  # スキル告知がsystemに載る
+        self.assertEqual(call["timeout"], runner_answer.ATTACH_TIMEOUT_SEC)
+        self.assertIn("断る前に試す", call["system"])  # 告知がsystemに載る
 
 
     def test_keywords_use_light_model_and_low_effort(self):

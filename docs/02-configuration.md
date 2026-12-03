@@ -156,7 +156,7 @@ DBに記録します（複数だと同じ発言が二重に記録されます）
 "tool_loop": {
   "enabled": true,
   "shadow": true,            // true=読み取りだけ・記録のみ / false=本番（書き込みも）
-  "max_budget_usd": 0.5,     // 1回答の上限額（超えたら打ち切り）
+  "max_budget_usd": 1.5,     // 1回答の上限額（超えたら打ち切り）
   "inject_search_hits": 24,  // 先に渡す関連メッセージの件数（0で渡さない）
   "inject_facts": true,      // 事実台帳を先に渡すか
   "prompt_style": "v3"       // v3=従来 / v4=目的と制約だけの短い指示文

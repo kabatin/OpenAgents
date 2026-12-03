@@ -163,9 +163,12 @@ class ToolNotesTest(unittest.TestCase):
         self.assertFalse(hasattr(launch, "TOOL_TURN_NOTE"))
 
     def test_web_note_allows_saying_url_cannot_be_opened(self):
-        # 添付を読むターンは WebFetch を外すので、「断らない」と命じない
+        # ファイルを読めるターンは WebFetch を外すので、「断らない」とは命じず、
+        # URLを開けないことはそのまま伝えさせる
         self.assertNotIn("断らない", runner_answer.WEB_SKILL_NOTE)
-        self.assertIn("WebFetch が使えないとき", runner_answer.WEB_SKILL_NOTE)
+        self.assertNotIn("WebFetch", runner_answer.WEB_SKILL_NOTE)
+        self.assertIn("開けないことはそのまま伝え",
+                      runner_answer.WEB_SKILL_NOTE)
 
 
 class SelfReviewEvidenceTest(unittest.TestCase):

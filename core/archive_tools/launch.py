@@ -12,7 +12,7 @@ registry.ensure_loaded()
 
 SERVER_NAME = "archive"
 SERVER_MODULE = "core.archive_tools.server"
-DEFAULTS = {"enabled": False, "shadow": True, "max_budget_usd": 0.5,
+DEFAULTS = {"enabled": False, "shadow": True, "max_budget_usd": 1.5,
             "inject_search_hits": 24, "inject_facts": True,
             "prompt_style": "v3"}
 
