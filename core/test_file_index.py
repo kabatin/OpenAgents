@@ -8,6 +8,7 @@ import os
 import tempfile
 import unittest
 from datetime import datetime
+from unittest import mock
 
 from core import db
 from core import file_index
@@ -145,6 +146,8 @@ class CrawlTest(unittest.TestCase):
         joined = " ".join(r["path"] for r in self.rows())
         self.assertNotIn(".hidden", joined)
 
+    @unittest.skipIf(os.name == "nt",
+                     "Windows は chmod 0 でも一覧できるので読めない状態を作れない")
     def test_unreadable_folder_does_not_stop_the_crawl(self):
         """マウントは途中で切れる。1つ読めなくても残りは索引する。"""
         bad = os.path.join(self.dir.name, "営業資料", "壊れ")
@@ -155,6 +158,22 @@ class CrawlTest(unittest.TestCase):
         rows = self.rows(on_error=errors.append)
         self.assertEqual(len(errors), 1)
         self.assertTrue(any("表紙.jpg" in r["path"] for r in rows))
+
+    def test_unreadable_entry_does_not_stop_the_crawl(self):
+        """上と同じ歯止めを、OSの権限に頼らずどのOSでも確かめる。"""
+        real_stat = os.stat
+
+        def flaky(path, *a, **kw):
+            if str(path).endswith("表紙.jpg"):
+                raise PermissionError(13, "denied")
+            return real_stat(path, *a, **kw)
+
+        errors = []
+        with mock.patch("os.stat", flaky):
+            rows = self.rows(on_error=errors.append)
+        self.assertEqual(len(errors), 1)
+        self.assertFalse(any("表紙.jpg" in r["path"] for r in rows))
+        self.assertTrue(any("memo.txt" in r["path"] for r in rows))
 
 
 class SaveTest(unittest.TestCase):
