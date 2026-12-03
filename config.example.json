@@ -47,6 +47,11 @@
     "enabled": []
   },
   "_comment_integrations": "外部サービス連携。integrations/ 配下に置いたフォルダ名をここに並べると読み込まれます（docs/07-integrations.md）。",
+  "file_index": {
+    "enabled": false,
+    "volumes": []
+  },
+  "_comment_file_index": "ファイルの置き場検索。volumes に {\"name\": \"共有ドライブ\", \"path\": \"/Volumes/shared\", \"url_prefix\": \"\", \"exclude\": [\"個人用\"]} の形で、マウント済みのボリュームを並べます。索引（ファイル名だけ）は python -m core.file_index_build が作ります。中身は読みません（docs/02-configuration.md）。",
   "dev_bot": {
     "enabled": false,
     "token": "",

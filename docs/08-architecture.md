@@ -121,6 +121,12 @@ tail -f state/logs/archivebot.log                            # ログ
 # 本文を定型文に置き換えて検索索引からも外し、空き領域も上書きする。以後の編集・削除
 # イベントでも本文は戻らない。チャット上の投稿そのものは別に削除する。
 # 要約・事実台帳など、その投稿から作られた派生の記録は消えないので手で確認する
+
+# マウント済みボリュームのファイル索引を作り直す（1日1回、cron で回す想定）
+./venv/bin/python -m core.file_index_build [--dry-run] [--volume <名前>]
+# 設定した各ボリュームを os.walk で1本ずつ歩き、パス・サイズ・更新日だけを
+# indexed_files に入れる（中身は開かない）。マウントが外れていたら前回の索引を残す。
+# 終了コードは 0=全部作り直せた / 1=1つ以上作り直せなかった
 ```
 
 ### 止まったBOTの起こし直し（core/supervisor.py）
@@ -417,6 +423,34 @@ BOTは短い返事だけをすぐ返して、作業は裏で進める（`skills.
   他エージェントへの展開も同フラグ1行（require_mention組はメンション時のみ発動）
 - 単体テスト: `./venv/bin/python youtube_summary.py <YouTube URL>`
 
+## ファイルの置き場検索（core/file_index.py）
+
+「あの素材どこ？」に、運用者が指定したマウント済みボリューム上の置き場で答える。
+設定は `file_index.enabled` ×（ボリューム1つ以上）× エージェントの `skills.file_index`。
+
+- **中身は読まない**: 持つのはパス・サイズ・更新日だけ（`indexed_files` テーブル）。
+  回答のときはこの索引（DB）だけを引き、マウントには一切触らない。
+  ネットワーク越しのマウントは転送が遅くて会話の待ち時間に入れられず、
+  数GBの動画のようなファイルを開くと事故るため。答えられるのは場所まで
+- **索引作りは別プロセス**（`core/file_index_build.py`・1日1回 cron）:
+  `os.walk` を1本で回す（並列にすると「開けるファイル数の上限」に当たる。
+  実測で数十フォルダが Too many open files で落ちた）。読めないフォルダは
+  飛ばして続ける。ボリュームごとに独立して入れ替えるので、1つが外れていても他は生きる
+- **0件なら前回の索引を残す**: マウントはログアウトや再起動で消える。
+  消してしまうと「そんなファイルは無い」と嘘を答えることになる。代わりに
+  答えには索引の古さを必ず添える（`age_note`）。索引が無いときは
+  「ファイルが無い」ではなく「索引が無い」と言わせる。古さは**いちばん古い
+  ボリューム**を名乗る（新しい方を名乗ると、古い索引まで最新に見える）
+- **表記ゆれを広げて引く**（`core/kana.py`・純粋関数）: ファイル名はアルファベットで
+  付けられることが多いのに、人は日本語で聞く。1語を
+  ひらがな・カタカナ・ヘボン式ローマ字・外来語の英語（リザルト↔result）に広げ、
+  単語帳（glossary）で人が教えた言い換えも両向きに使う。漢字の読みは持たない
+  （辞書が要る）。1語8形まで（増やすとSQLが重くなる）
+- **設定は手書き**: ボリュームは `{name, path, url_prefix, exclude}` の配列で、
+  画面では表示のみ（配列の中身を画面から書けるようにすると、1つ壊れただけで索引が
+  止まる）。壊れた行は黙って飛ばし、残りは使える。`url_prefix` が無いボリュームでは
+  リンクを出さず場所だけ答える。`exclude` のフォルダは索引に入れない（個人用フォルダ等）
+
 ## 検索と回答
 
 - 検索: `search.py` — claude CLIで同義語込みキーワード抽出 → trigram全文検索
@@ -440,9 +474,10 @@ BOTは短い返事だけをすぐ返して、作業は裏で進める（`skills.
 骨格に変える。`claude -p` に依存ゼロの stdio MCP サーバ（`core/archive_tools/server.py`、
 手書き JSON-RPC）を `--mcp-config` で渡す。SDK も新パッケージも要らない。
 
-- **ツール**（`tools_read.py` / `tools_write.py`）: read は search_messages /
-  get_facts / get_decisions / list_reminders / list_tasks / lookup_terms /
-  recall_lessons。write は save_fact / cancel_fact / save_rule / cancel_rule /
+- **ツール**（`tools_read.py` / `tools_write.py` / `tools_files.py`）: read は
+  search_messages / get_facts / get_decisions / list_reminders / list_tasks /
+  lookup_terms / recall_lessons / find_file（マウント済みボリュームの置き場検索・
+  skills.file_index）。write は save_fact / cancel_fact / save_rule / cancel_rule /
   add_reminder / cancel_reminder / update_task / save_glossary / save_term /
   request_capability / save_lesson / set_proactive_quota。既存モジュールへの薄い層で、
   権限判定と -# 書式は `marker_actions` から移設（honesty の DEEDS と同じ書式）

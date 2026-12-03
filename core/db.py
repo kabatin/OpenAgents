@@ -762,6 +762,21 @@ CREATE TABLE IF NOT EXISTS guild_roles (
     name        TEXT,
     updated_at  TEXT
 );
+
+-- マウントしたボリュームのファイル索引（1日1回 core/file_index_build.py が作り直す）。
+-- **中身は持たない**（パス・サイズ・更新日だけ）＝回答時にマウントを触らないため。
+-- ネットワーク越しのマウントは転送が遅く、数GBのファイルを開くと事故る。
+CREATE TABLE IF NOT EXISTS indexed_files (
+    volume     TEXT,               -- 設定のボリューム名（答えに出す見出し）
+    path       TEXT,               -- マウント相対・区切りは常に "/"
+    name       TEXT,               -- 末尾の名前（これに当たると順位が上がる）
+    is_dir     INTEGER DEFAULT 0,
+    size       INTEGER DEFAULT 0,
+    mtime      TEXT,               -- 更新日時（JST）
+    indexed_at TEXT,               -- この索引を作った日時（古さを答えに添える）
+    PRIMARY KEY(volume, path)      -- 同じパスが別ボリュームにあっても混ざらない
+);
+CREATE INDEX IF NOT EXISTS idx_indexed_files_name ON indexed_files(name);
 """
 
 

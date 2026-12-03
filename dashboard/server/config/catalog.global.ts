@@ -156,6 +156,40 @@ const INTEGRATIONS: Setting[] = [
   },
 ];
 
+const FILE_INDEX: Setting[] = [
+  {
+    path: "file_index.enabled",
+    level: "basic",
+    label: "ファイルの置き場検索",
+    desc:
+      "「あの素材どこ？」に、マウント済みのボリューム上の置き場で答える機能のON/OFF。" +
+      "ファイル名の一覧（索引）だけを1日1回作って、それを引きます。" +
+      "ファイルの中身は読まず、ダウンロードもしません。",
+    kind: "bool",
+    default: false,
+    fixedNote:
+      "索引を作るのは `python -m core.file_index_build`（1日1回、cron 等で回す）。" +
+      "エージェントごとのON/OFFは、そのエージェントの「ファイルの置き場検索」",
+  },
+  {
+    // ボリュームは {name, path, url_prefix, exclude} の配列。画面で編集できる形
+    // （文字列・数値）に収まらないので、ここでは表示だけにして config.json で書く。
+    // 配列の中身を画面から書けるようにすると、1つ壊れただけで索引が止まる
+    path: "file_index.volumes",
+    label: "索引を作るボリューム",
+    desc:
+      "索引の対象にするマウント済みボリューム。名前（答えに出る見出し）・パス・" +
+      "リンクの先頭・索引に入れないフォルダの4つを、config.json に並べます。" +
+      "書き方は docs/02-configuration.md にあります。",
+    kind: "info",
+    default: [],
+    fixedNote:
+      "例: {\"name\": \"共有ドライブ\", \"path\": \"/Volumes/shared\", " +
+      "\"url_prefix\": \"\", \"exclude\": [\"個人用\"]}。" +
+      "1件も書かないと、機能をONにしても何も探せません",
+  },
+];
+
 const DASHBOARD: Setting[] = [
   {
     path: "dashboard.host",
@@ -334,6 +368,14 @@ export const GLOBAL_GROUPS: SettingGroup[] = [
   },
   { id: "llm", label: "使うAI（LLM）", settings: LLM },
   { id: "integrations", label: "外部連携", settings: INTEGRATIONS },
+  {
+    id: "file_index",
+    label: "ファイルの置き場検索",
+    desc:
+      "共有ストレージや外付けドライブなど、マウント済みのボリュームのファイル名の索引を作って" +
+      "「あの素材どこ？」に答えます。中身は読みません。",
+    settings: FILE_INDEX,
+  },
   { id: "dashboard", label: "この管理画面", settings: DASHBOARD },
 ];
 

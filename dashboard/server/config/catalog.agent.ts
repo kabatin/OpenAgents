@@ -305,6 +305,16 @@ const SKILLS: Setting[] = [
     default: false,
   },
   {
+    path: "skills.file_index",
+    label: "ファイルの置き場検索",
+    desc:
+      "「あの素材どこ？」「◯◯ってアップされてる？」に、置き場のパス（設定していればリンクも）で答えます。" +
+      "ファイル名の索引を引くだけなので、中身が何かは答えられません。索引に入れないフォルダは探しません。",
+    kind: "bool",
+    default: false,
+    requires: [{ path: "$global:file_index.enabled", label: "全体設定のファイル索引" }],
+  },
+  {
     // image_gen は「設定オブジェクトの存在＝有効」。トグルは .enabled リーフに
     // 書き（既存のbackend等を保全）、表示は presenceIsOn で解決する
     path: "skills.image_gen.enabled",

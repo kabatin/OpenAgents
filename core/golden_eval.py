@@ -394,7 +394,7 @@ def main(argv=None):
                                  no_inject_facts=args.no_inject_facts,
                                  prompt=args.prompt)
     from core.archive_tools import launch
-    skills = launch.skills_for(agent)
+    skills = launch.skills_for(agent, cfg)
     print(f"golden[{args.set}] {len(rows)}問 / tools={'off' if args.no_tools else 'on'} / "
           f"inject={variant['inject_search_hits']}"
           f"{'' if variant['inject_facts'] else ',no-facts'} / "

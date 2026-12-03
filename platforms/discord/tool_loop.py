@@ -35,6 +35,7 @@ class ToolLoopMixin:
         return frozenset(name for name, on in (
             ("reminder", getattr(self, "reminder", False)),
             ("action_tracking", getattr(self, "action_tracking", False)),
+            ("file_index", getattr(self, "file_index", False)),
             # 自発発言枠の変更はアーカイブ担当（マネージャ）だけ
             ("quota", getattr(self, "is_archiver", False)))
             if on)

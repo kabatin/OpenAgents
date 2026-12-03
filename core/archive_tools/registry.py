@@ -28,8 +28,8 @@ _TOOLS: dict = {}
 
 def ensure_loaded():
     """ツール定義モジュールを読み込む（登録の副作用）。利用側は import 時に呼ぶ。"""
-    from core.archive_tools import tools_read, tools_write
-    return tools_read, tools_write
+    from core.archive_tools import tools_files, tools_read, tools_write
+    return tools_files, tools_read, tools_write
 
 
 def register(tool):

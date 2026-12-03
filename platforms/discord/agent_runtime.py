@@ -22,6 +22,7 @@ import discord
 
 from core import config as app_config
 from core import db
+from core import file_index
 from core import invoke_claude
 from core import msgref
 from core import paths
@@ -55,6 +56,9 @@ AGENT_CATEGORY_ID = config.get("agent_category_id")
 # 外部連携（integrations/ 配下）。config の integrations.enabled に
 # 書いたものだけを読み込む。1件が壊れていても他は生きる（integrations.py 参照）
 INTEGRATIONS = integrations.load(config)
+# マウントしたボリュームのファイル索引（core/file_index.py）。鍵は要らない
+# （マウント経由で歩くだけ）。既定は無効＋ボリューム無しで、何もしない
+FILE_INDEX_CFG = file_index.config(config)
 HISTORY_LIMIT = int(config.get("history_limit", 10))
 # 「直近の会話」として遡って読むメッセージ件数。会話の連続性を追えるよう広めに
 # 取る（history_limit はループガードの窓なので小さめで良く、意味が別なので分離）。

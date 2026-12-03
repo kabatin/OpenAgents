@@ -81,20 +81,29 @@ def strip_retired_markers(answer):
     return text
 
 
-def skills_for(agent):
+def skills_for(agent, cfg=None):
     """エージェント設定から、archive ツールの表示を絞るスキル集合を出す（純粋関数）。
 
     本番の可視ツールは platforms/discord/tool_loop.py の _tool_skills（bot の
     属性から作る）。ここは設定だけから同じ集合を出す版で、回答品質の回帰評価
     （golden_eval）が本番と同じツールを見るために使う（評価だけ固定の集合で、
-    本番と違うツールを測っていた）。ゲートを足すときは両方をそろえる。"""
+    本番と違うツールを測っていた）。ゲートを足すときは両方をそろえる。
+
+    cfg は config.json 全体（全体設定にも門がある機能のため）。渡さないと
+    その機能はOFF扱いになる＝評価が本番より広いツールを見ることはない。"""
     agent = agent or {}
+    cfg = cfg or {}
     out = set()
     if (agent.get("skills") or {}).get("reminder"):
         out.add("reminder")
     # 納期追跡の会話スキル: 議事録追跡を持つエージェントだけ（bot と同じゲート）
     if (agent.get("proactive") or {}).get("minutes_channel_id"):
         out.add("action_tracking")
+    # ファイルの置き場検索: 全体設定（file_index.enabled）×このエージェントの
+    # skills.file_index の二重ゲート（bot と同じ）。鍵は要らない（マウント経由）
+    if ((agent.get("skills") or {}).get("file_index")
+            and bool((cfg.get("file_index") or {}).get("enabled"))):
+        out.add("file_index")
     # 自発発言枠の変更はアーカイブ担当（マネージャ）だけ
     if agent.get("archiver"):
         out.add("quota")

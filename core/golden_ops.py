@@ -153,7 +153,7 @@ def evaluate(db_path, agent, cfg, *, cases=CASES, answer_model=None,
     return {"items": items, **summary(items)}
 
 
-def _context(db_path, agent, guild_id, channel_id=None, case=None):
+def _context(db_path, agent, guild_id, channel_id=None, case=None, cfg=None):
     """予行の文脈。書き込みツールは見えるが、呼んでも実行されない。"""
     from core.archive_tools import launch
     from core.archive_tools.context import ToolContext
@@ -162,13 +162,14 @@ def _context(db_path, agent, guild_id, channel_id=None, case=None):
         agent_id=agent["id"], actor_id="0", db_path=db_path,
         guild_id=guild_id, channel_id=channel_id, message_id=0,
         rehearse=True, is_admin=bool(case.get("admin")),
-        skills=launch.skills_for(agent), question=case.get("question") or "")
+        skills=launch.skills_for(agent, cfg),
+        question=case.get("question") or "")
 
 
 def visible_names(db_path, agent, cfg):
     """このエージェントの予行で見えるツール名。"""
     registry.ensure_loaded()
-    ctx = _context(db_path, agent, str(cfg.get("guild_id") or "0"))
+    ctx = _context(db_path, agent, str(cfg.get("guild_id") or "0"), cfg=cfg)
     return {t.name for t in registry.visible_tools(ctx)}
 
 
@@ -180,7 +181,8 @@ def _answer(db_path, agent, cfg, case, answer_model, now):
     tl = launch.normalize(agent.get("tool_loop"))
     channel_id = int(agent.get("home_channel_id") or 0) or None
     guild_id = str(cfg.get("guild_id") or "0")
-    plan = launch.build(_context(db_path, agent, guild_id, channel_id, case))
+    plan = launch.build(_context(db_path, agent, guild_id, channel_id,
+                                case, cfg=cfg))
     persona = [paths.resolve(p) for p in (agent.get("persona_files") or [])]
     res = runner_answer.answer_question(
         db_path, guild_id, case["question"],

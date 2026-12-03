@@ -172,6 +172,13 @@ class AgentClient(ToolLoopMixin, SkillHooksMixin, MarkerActionsMixin,
             (agent.get("skills") or {}).get("youtube_summary"))
         self.pdf_summary = bool(
             (agent.get("skills") or {}).get("pdf_summary"))
+        # ファイルの置き場検索: 索引（DB）を引くだけで、マウントも中身も触らない。
+        # 二重ゲート＝全体設定（file_index.enabled）×このエージェントの skills。
+        # ボリュームが1つも設定されていなければ、持たせても引けないので外す
+        self.file_index = (
+            bool((agent.get("skills") or {}).get("file_index"))
+            and bool(agent_runtime.FILE_INDEX_CFG["enabled"])
+            and bool(agent_runtime.FILE_INDEX_CFG["volumes"]))
         # 外部連携（integrations/）: 二重ゲート＝
         #   グローバルに読み込み済み（config の integrations.enabled）×
         #   このエージェントの skills.<SKILL_KEY> が true
